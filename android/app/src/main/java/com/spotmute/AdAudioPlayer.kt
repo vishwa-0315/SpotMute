@@ -14,7 +14,12 @@ class AdAudioPlayer(private val ctx: Context) {
     private var mediaPlayer: MediaPlayer? = null
     private var currentTrackIndex = 0
 
+    /** True only while an ad is running. Async callbacks check it so music never starts after the ad ended. */
+    @Volatile
+    private var wanted = false
+
     fun startPlaying() {
+        wanted = true
         val tracks = Prefs.getSubstituteTracks(ctx)
         if (tracks.isEmpty()) {
             SpotMuteBus.addLog("No substitute tracks available to play")
@@ -31,7 +36,7 @@ class AdAudioPlayer(private val ctx: Context) {
                     return
                 }
             } catch (_: Exception) {
-                release()
+                releasePlayer()
             }
         }
 
@@ -50,7 +55,7 @@ class AdAudioPlayer(private val ctx: Context) {
         }
 
         try {
-            release()
+            releasePlayer()
             mediaPlayer = MediaPlayer().apply {
                 setAudioAttributes(
                     AudioAttributes.Builder()
@@ -61,12 +66,14 @@ class AdAudioPlayer(private val ctx: Context) {
                 setDataSource(file.absolutePath)
                 setOnCompletionListener {
                     // When one track finishes during a longer ad, cycle to next track in list
+                    if (!wanted) return@setOnCompletionListener
                     val currentTracks = Prefs.getSubstituteTracks(ctx)
                     if (currentTracks.isNotEmpty()) {
                         playTrackAtIndex((currentTrackIndex + 1) % currentTracks.size, currentTracks)
                     }
                 }
                 setOnPreparedListener { mp ->
+                    if (!wanted) return@setOnPreparedListener  // ad already ended while preparing
                     try {
                         applyVolume(mp)
                         mp.start()
@@ -77,14 +84,14 @@ class AdAudioPlayer(private val ctx: Context) {
                 }
                 setOnErrorListener { _, what, extra ->
                     SpotMuteBus.addLog("Substitute player error: what=$what extra=$extra")
-                    release()
+                    releasePlayer()
                     true
                 }
                 prepareAsync()
             }
         } catch (e: Exception) {
             SpotMuteBus.addLog("Failed to prepare substitute track: ${e.message}")
-            release()
+            releasePlayer()
         }
     }
 
@@ -92,6 +99,7 @@ class AdAudioPlayer(private val ctx: Context) {
      * Instantly cuts off music playback when the Spotify ad finishes or stops.
      */
     fun cutOff() {
+        wanted = false
         mediaPlayer?.let { mp ->
             try {
                 if (mp.isPlaying) {
@@ -99,7 +107,7 @@ class AdAudioPlayer(private val ctx: Context) {
                     SpotMuteBus.addLog("Substitute song cut off (Spotify ad ended)")
                 }
             } catch (_: Exception) {
-                release()
+                releasePlayer()
             }
         }
     }
@@ -122,6 +130,11 @@ class AdAudioPlayer(private val ctx: Context) {
     }
 
     fun release() {
+        wanted = false
+        releasePlayer()
+    }
+
+    private fun releasePlayer() {
         try {
             mediaPlayer?.let {
                 if (it.isPlaying) it.stop()

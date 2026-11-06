@@ -3,6 +3,7 @@ import {
   AppState,
   NativeEventEmitter,
   NativeModules,
+  PermissionsAndroid,
   Platform,
   ScrollView,
   StatusBar,
@@ -69,7 +70,13 @@ type SpotMuteNative = {
   openListenerSettings(): void;
   openAppInfo(): void;
   requestRebind(): void;
+  openAutoStartSettings(): Promise<boolean>;
 };
+
+// Phone brands that kill background apps unless "Auto-start" / "Background activity" is allowed.
+const AGGRESSIVE_OEMS = ['xiaomi', 'redmi', 'poco', 'oppo', 'realme', 'oneplus', 'vivo', 'iqoo', 'huawei', 'honor', 'asus', 'letv', 'samsung'];
+const manufacturer = String((Platform.constants as any)?.Manufacturer || '').toLowerCase();
+const isAggressiveOem = AGGRESSIVE_OEMS.some(b => manufacturer.includes(b));
 
 const native = NativeModules.SpotMute as SpotMuteNative | undefined;
 
@@ -168,6 +175,10 @@ export default function App() {
     });
     native.getSubstituteTracks().then(setSubstituteTracks).catch(() => {});
     native.getAppVersion().then(v => setAppVersion(v)).catch(() => {});
+    // Android 13+: allow the status notification so the background service is visible and not hidden.
+    if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
+      PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS' as any).catch(() => {});
+    }
     refresh();
 
     const emitter = new NativeEventEmitter(NativeModules.SpotMute);
@@ -341,6 +352,17 @@ export default function App() {
             To keep SpotMute muting ads when minimized or closed, set battery usage to "Unrestricted" so Android's battery saver doesn't freeze the app.
           </Text>
           <Btn label="Disable Battery Optimization" primary onPress={() => native.requestIgnoreBatteryOptimization()} />
+        </View>
+      )}
+
+      {!needsAccess && isAggressiveOem && (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Keep working in background</Text>
+          <Text style={styles.text}>
+            Your phone brand may stop SpotMute in the background. Turn on "Auto-start" / "Allow background activity" for SpotMute,
+            and lock SpotMute in the recent-apps screen (long-press its card → Lock) so it is not killed when you clear recents.
+          </Text>
+          <Btn label="Open Auto-start settings" primary onPress={() => native.openAutoStartSettings().catch(() => {})} />
         </View>
       )}
 

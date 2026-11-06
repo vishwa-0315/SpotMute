@@ -275,6 +275,43 @@ class SpotMuteModule(private val rc: ReactApplicationContext) :
         NotificationListenerService.requestRebind(ComponentName(rc, SpotMuteListenerService::class.java))
     }
 
+    /**
+     * Opens the phone maker's "Auto-start / background activity" screen (Xiaomi, Oppo, Realme, Vivo,
+     * OnePlus, Huawei, Honor, Asus, Samsung). Falls back to the app info page. Resolves true if a
+     * maker-specific screen was opened.
+     */
+    @ReactMethod
+    fun openAutoStartSettings(promise: Promise) {
+        val candidates = listOf(
+            ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"),
+            ComponentName("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"),
+            ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+            ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"),
+            ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
+            ComponentName("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"),
+            ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+            ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity"),
+            ComponentName("com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+            ComponentName("com.asus.mobilemanager", "com.asus.mobilemanager.autostart.AutoStartActivity"),
+            ComponentName("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity"),
+        )
+        for (cn in candidates) {
+            try {
+                // Explicit intents work without package-visibility <queries>; a missing or
+                // non-exported screen throws, and we simply try the next one.
+                rc.startActivity(Intent().setComponent(cn).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                promise.resolve(true)
+                return
+            } catch (_: Exception) {
+                // try the next one
+            }
+        }
+        openAppInfo()
+        promise.resolve(false)
+    }
+
     @ReactMethod
     fun isBatteryOptimizationIgnored(promise: Promise) {
         try {

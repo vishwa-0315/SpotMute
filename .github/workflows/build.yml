@@ -33,6 +33,13 @@ jobs:
 
       
 
+      - name: Read app version
+        id: ver
+        run: |
+          VERSION=$(grep -m1 'versionName' android/app/build.gradle | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "Building SpotMute v$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
       - name: Make gradlew executable
         run: chmod +x android/gradlew
 
@@ -50,9 +57,10 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: "SpotMute v1.0.0"
-          body: "Release APK for SpotMute"
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: "SpotMute v${{ steps.ver.outputs.version }}"
+          body: "Release APK for SpotMute v${{ steps.ver.outputs.version }}"
+          make_latest: true
           files: android/app/build/outputs/apk/release/app-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
